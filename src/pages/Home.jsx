@@ -1,4 +1,8 @@
-import React, { useState } from "react";
+import { useState } from "react";
+
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[char]);
 
 const Home = () => {
   const [clientName, setClientName] = useState("");
@@ -13,19 +17,26 @@ const Home = () => {
   const [items, setItems] = useState([]);
 
   const addItem = () => {
-    if (!description || !quantity || !rate) {
-      alert("Please fill all fields");
+    const parsedQuantity = Number(quantity);
+    const parsedRate = Number(rate);
+    if (
+      !description.trim() || quantity.trim() === "" || rate.trim() === "" ||
+      !Number.isFinite(parsedQuantity) || parsedQuantity <= 0 ||
+      !Number.isFinite(parsedRate) || parsedRate < 0 ||
+      !Number.isFinite(parsedQuantity * parsedRate)
+    ) {
+      alert("Enter a description, positive quantity, and a non-negative rate.");
       return;
     }
 
     const newItem = {
-      description,
-      quantity,
-      rate,
-      amount: quantity * rate,
+      description: description.trim(),
+      quantity: parsedQuantity,
+      rate: parsedRate,
+      amount: Math.round(parsedQuantity * parsedRate * 100) / 100,
     };
 
-    setItems([...items, newItem]);
+    setItems((previous) => [...previous, newItem]);
 
     setDescription("");
     setQuantity("");
@@ -42,7 +53,7 @@ const Home = () => {
     0
   );
 
-  const tax = subtotal * 0.18;
+  const tax = Math.round(subtotal * 0.18 * 100) / 100;
   const total = subtotal + tax;
 
   const downloadPDF = () => {
@@ -54,6 +65,11 @@ const Home = () => {
     }
 
     const printWindow = window.open("", "", "width=900,height=700");
+    if (!printWindow) {
+      alert("Allow pop-ups for this site to print your invoice.");
+      return;
+    }
+
 
     printWindow.document.write(`
       <html>
@@ -200,7 +216,10 @@ const Home = () => {
 
         <body>
 
-          ${element.innerHTML}
+          <div class="invoice-header"><div class="invoice-logo">InvoiceFlow</div><div class="invoice-title">INVOICE #${escapeHtml(invoiceNumber || "0001")}</div></div>
+          <h2>Bill to: ${escapeHtml(clientName || "—")}</h2><p>${escapeHtml(address || "—")}</p><p>Date: ${escapeHtml(date || "—")}</p>
+          <table><thead><tr><th>Description</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${items.map((item) => `<tr><td>${escapeHtml(item.description)}</td><td>${item.quantity}</td><td>₹${item.rate.toFixed(2)}</td><td>₹${item.amount.toFixed(2)}</td></tr>`).join("")}</tbody></table>
+          <div class="totals"><div><span>Subtotal</span><span>₹${subtotal.toFixed(2)}</span></div><div><span>Illustrative tax (18%)</span><span>₹${tax.toFixed(2)}</span></div><div class="grand-total"><span>Total</span><span>₹${total.toFixed(2)}</span></div></div>
 
         </body>
 
@@ -306,6 +325,7 @@ const Home = () => {
           <input
             type="number"
             placeholder="Quantity"
+            min="0.01" step="any"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             className="border border-gray-600 bg-gray-800 text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
@@ -314,6 +334,7 @@ const Home = () => {
           <input
             type="number"
             placeholder="Rate"
+            min="0" step="0.01"
             value={rate}
             onChange={(e) => setRate(e.target.value)}
             className="border border-gray-600 bg-gray-800 text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
